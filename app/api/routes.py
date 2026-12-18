@@ -8,7 +8,20 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import require_api_key, services
 from app.calculators.registry import get_registry
-from app.schemas import AnalyzeRequest, AnalyzeResponse, CalculatorInfo, Interval, ScanResponse
+from app.schemas import (
+    AnalyzeRequest,
+    AnalyzeResponse,
+    BreadthRequest,
+    CalculatorInfo,
+    DowConfirmRequest,
+    DowConfirmResponse,
+    FuturesSummaryRequest,
+    FuturesSummaryResponse,
+    IntermarketRequest,
+    Interval,
+    MultiSymbolResponse,
+    ScanResponse,
+)
 
 router = APIRouter(dependencies=[Depends(require_api_key)])
 
@@ -33,6 +46,42 @@ async def analyze(body: AnalyzeRequest, svc=Depends(services)) -> AnalyzeRespons
     warm-up is loaded on top, and missing history is fetched via the gateway.
     """
     return await svc.analysis.analyze(body)
+
+
+@router.post("/futures/summary", response_model=FuturesSummaryResponse, tags=["analysis"])
+async def futures_summary(
+    body: FuturesSummaryRequest, svc=Depends(services)
+) -> FuturesSummaryResponse:
+    """Run calculators on one underlying's futures contracts combined.
+
+    Volume and open interest are summed over the contracts, so a contract's open
+    interest draining into expiry is not read as liquidation; the price is the
+    contract with the most open interest, back-adjusted at each handover unless
+    ``adjust`` is false. Only stored candles are used: history of contracts the
+    gateway does not hold cannot be summed.
+    """
+    return await svc.analysis.futures_summary(body)
+
+
+@router.post("/dow/confirm", response_model=DowConfirmResponse, tags=["analysis"])
+async def dow_confirm(body: DowConfirmRequest, svc=Depends(services)) -> DowConfirmResponse:
+    """Dow Theory's "the averages must confirm each other", e.g. Nifty 50 with Bank Nifty."""
+    return await svc.analysis.dow_confirm(body)
+
+
+@router.post("/intermarket", response_model=MultiSymbolResponse, tags=["analysis"])
+async def intermarket(body: IntermarketRequest, svc=Depends(services)) -> MultiSymbolResponse:
+    """Relative strength (ratio lines, ranking, fresh turns) against a benchmark, and
+    return correlations with lead and lag between the symbols (Murphy ch. 17)."""
+    return await svc.analysis.intermarket(body)
+
+
+@router.post("/breadth", response_model=MultiSymbolResponse, tags=["analysis"])
+async def breadth(body: BreadthRequest, svc=Depends(services)) -> MultiSymbolResponse:
+    """Market breadth over a universe: advance-decline line and divergence, McClellan
+    oscillator and summation, new highs and lows, up and down volume, Arms index
+    (Murphy ch. 18). Symbols without candles are left out and listed."""
+    return await svc.analysis.breadth(body)
 
 
 @router.get(

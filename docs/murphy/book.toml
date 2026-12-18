@@ -1,0 +1,625 @@
+# Map of John J. Murphy, "Technical Analysis of the Financial Markets" (1999), for turning it
+# into calculators one chapter at a time. Our own index: topics and page numbers, no book text.
+#
+# status:   built   = code and tests exist
+#           planned = only the contents pages have been read; `build` is a proposal to confirm
+#                     against the chapter itself before writing code
+# topics:   ["what", book page]
+# existing: calculators already in this service that cover part of the chapter
+# needs:    data this service does not have today
+# care:     what can go wrong when the chapter is applied to NSE data
+
+[source]
+file = "John_J._Murphy_-_Technical_Analysis_Of_The_Financial_Markets.pdf"
+pdf_pages = 596
+text_layer = false  # a scan: render pages as images to read them
+
+# 0-based PDF page = book page + offset, using the last segment whose from_page <= book page.
+# The offset grows because some pages were scanned two or three times.
+page_offsets = [
+  { from_page = 1, offset = 36 },
+  { from_page = 208, offset = 38 },
+  { from_page = 214, offset = 40 },
+  { from_page = 286, offset = 42 },
+  { from_page = 290, offset = 44 },
+  { from_page = 312, offset = 46 },
+  { from_page = 422, offset = 50 },
+  { from_page = 436, offset = 52 },
+]
+
+[[chapter]]
+id = "1"
+title = "Philosophy of Technical Analysis"
+pages = [1, 22]
+status = "built"
+module = "ch01_philosophy"
+build = ["trend_regime", "leverage_risk"]
+topics = [
+  ["market action (price, volume, open interest) discounts everything", 2],
+  ["prices move in trends; a trend is more likely to continue than reverse", 3],
+  ["history repeats itself", 4],
+  ["analysis versus timing", 6],
+  ["concentrate on the markets that are trending", 7],
+  ["same principles on every medium and time frame", 8],
+  ["stocks versus futures: expiry, margin, shorter time frame", 12],
+  ["criticisms: self-fulfilling prophecy, using the past", 15],
+  ["random walk theory", 19],
+]
+care = [
+  "Corporate actions: an unadjusted split or bonus looks like a crash. Candles stored before the ex-date are not fetched again unless the gateway backfill is forced.",
+  "trend_regime is a filter, not an entry signal: about 1 in 8 purely random series read as trending at the default min_strength.",
+  "random_walk_not_rejected means no evidence either way; 500 bars miss weak persistence more often than not.",
+  "margin_pct defaults to the book's 10%, not an NSE figure: pass the broker's current margin.",
+  "leverage_risk counts a loss of the whole margin; a broker squares off earlier, so real risk is higher.",
+  "Futures expire: one contract's history is short. Use the underlying or a continuous series (appendix D).",
+  "Decide on completed bars only (last_bar_complete): a forming bar can flip the reading.",
+  "On intraday intervals, overnight gaps are treated as ordinary one-bar moves.",
+]
+
+[[chapter]]
+id = "2"
+title = "Dow Theory"
+pages = [23, 33]
+status = "built"
+module = "ch02_dow_theory"
+build = ["dow_theory", "POST /api/v1/dow/confirm"]
+topics = [
+  ["basic tenets: three trends, confirmation, volume, reversal signals", 24],
+  ["closing prices and lines", 30],
+  ["criticisms: signals come late", 31],
+  ["applied to futures", 32],
+]
+
+[[chapter]]
+id = "3"
+title = "Chart Construction"
+pages = [35, 47]
+status = "built"
+module = "ch03_chart_construction"
+build = ["bar_anatomy", "data_quality", "oi in /analyze candles"]
+existing = ["week and month resampling"]
+topics = [
+  ["bar, line, point and figure, candlestick charts", 36],
+  ["candlestick body and shadows; open versus close", 38],
+  ["arithmetic versus logarithmic scale", 39],
+  ["daily bar construction", 40],
+  ["volume", 41],
+  ["futures open interest; total versus individual figures", 42],
+  ["weekly and monthly bars", 45],
+]
+needs = ["futures_summary (total volume and OI over all expiries, most liquid expiry): built in chapter 7"]
+care = [
+  "data_quality only detects bad candles; fixing them needs a forced backfill in the gateway.",
+  "A suspected split may be a real crash: it is flagged only when the jump matches a split ratio and is at least 8 typical moves.",
+  "On very volatile stocks (7% a day) about 3 in 100 unadjusted 1:1 bonuses are missed.",
+  "Log prices for any long-period comparison (p. 39): applies to trendlines in chapter 4.",
+  "Murphy's one-day lag in futures volume and OI (p. 44) does not apply: Kite streams them live.",
+]
+
+[[chapter]]
+id = "4"
+title = "Basic Concepts of Trend"
+pages = [49, 98]
+status = "built"
+module = "ch04_trend, ch04_trendlines, ch04_reversals_gaps"
+build = ["trend_structure", "support_resistance", "trendlines (with fan and channel)", "retracements (with speed lines)", "reversal_days", "price_gaps"]
+built = ["swings (app/calculators/swings.py)", "trend_structure", "support_resistance", "trendlines (fan, channel, break targets)", "retracements (with speed lines)", "reversal_days", "price_gaps"]
+skipped = ["Gann and Fibonacci fans: angles depend on chart scale", "internal trendlines: subjective (p. 90)", "redrawing steeper lines for accelerating trends (pp. 77-79): the book prefers a moving average (ch. 9)"]
+existing = ["dow_theory (peaks and troughs)"]
+topics = [
+  ["trend definition, directions, classifications", 49],
+  ["support and resistance", 55],
+  ["trendlines", 65],
+  ["fan principle", 74],
+  ["trendline steepness", 76],
+  ["channel line", 80],
+  ["percentage retracements", 85],
+  ["speed resistance lines", 87],
+  ["Gann and Fibonacci fans, internal trendlines", 90],
+  ["reversal days", 90],
+  ["price gaps", 94],
+]
+care = [
+  "One swing routine (app/calculators/swings.py) for chapters 4, 5, 6 and 13; pivots carry the bar they were confirmed on.",
+  "On random prices about 45% of trend_structure readings are up or down by chance; all three degrees agree only 6% of the time. Combine with trend_regime (ch. 1).",
+  "Significant penetration (3% or two closes) and zone width (1 ATR) are defaults, not rules from the book: test them on NSE history.",
+  "Round-number steps scale with price (minor = 1/10, major = 1/2 of the price's power of ten).",
+  "Trendlines are straight in log prices; steepness is reported against volatility, not as the book's 45 degrees.",
+  "On random prices about 1 stock in 7 shows a valid up trendline, with about 6 breaks and 1 fan reversal per 500 daily bars: use breaks with trend_structure and volume, not alone.",
+  "Retracements use arithmetic prices, as the book's 100-200 example does.",
+  "Reversal days fire about once every 19 bars on random prices (the book: not of major importance alone, p. 91); climaxes about once in 2 years.",
+  "Exhaustion is known only afterwards: a gap is runaway when it appears and becomes exhaustion if closed through within 5 bars.",
+  "On random prices, per 2 years of daily bars: about 4 breakaway, 4 runaway, 4 exhaustion gaps and 0.7 islands. Gap types are context, not signals by themselves.",
+  "Intraday intervals: only gaps between sessions count.",
+]
+
+[[chapter]]
+id = "5"
+title = "Major Reversal Patterns"
+pages = [99, 128]
+status = "built"
+module = "ch05_reversal_patterns"
+build = ["reversal_patterns", "saucer", "spike_reversal"]
+built = ["reversal_patterns", "saucer", "spike_reversal"]
+skipped = ["complex head and shoulders with two heads (p. 113, uncommon)"]
+care = [
+  "only a completed pattern is a signal: forming ones mostly resolve with the old trend (p. 124)",
+  "on random prices about 3.4 patterns per 480 bars complete and ~80% later fail; prior trend plus volume leaves ~0.4",
+  "targets are minimums; reaction levels short of the target become the adjusted target (p. 110)",
+  "a bottom needs breakout volume; a top needs falling volume on each rally",
+  "pattern size follows swing_bars: 20 daily bars for intermediate, week bars for major",
+  "saucer: needs history before the left rim; ~0.06 false completions per 880 random bars; finds most 30%+ bowls at 1-1.5% daily vol",
+  "spike_reversal: only a warning until half the run is given back; most random spikes are negated",
+]
+existing = ["chart: double top and bottom"]
+topics = [
+  ["preconditions of a reversal pattern", 100],
+  ["head and shoulders, volume, price objective", 103],
+  ["inverse and complex head and shoulders", 110],
+  ["triple tops and bottoms", 115],
+  ["double tops and bottoms", 117],
+  ["variations from the ideal pattern", 121],
+  ["saucers and spikes", 125],
+]
+
+[[chapter]]
+id = "6"
+title = "Continuation Patterns"
+pages = [129, 156]
+status = "built"
+module = "ch06_continuation_patterns, ch06_flags_pennants"
+build = ["continuation_patterns", "flags_pennants", "measured_move", "reversal_patterns context"]
+built = ["continuation_patterns", "flags_pennants", "measured_move", "reversal_patterns context (v2)"]
+care = [
+  "a pattern starts at the extreme of the prior move (peak after a rise); flat lines are drawn horizontal",
+  "breakout direction on random prices is set by geometry: wedges break 'with bias' ~99%, ascending triangles break down ~85%; bias alone is not an edge",
+  "random prices: ~10 breakouts per 480 bars at swing_bars 7, about half fail; broadening still ~2 per 480 bars",
+  "the last point is confirmed late, so a breakout can be known only after it happened: signal_ts vs breakout_ts",
+  "flags: pole of 5+ ATRs, 70% straight, in 10 bars or fewer; random prices give ~2.2 completed per 480 bars, ~0.7 with the volume pattern",
+  "flags in downtrends are shorter (p. 145): lower max_pause for bear flags if wanted",
+  "measured move: random prices reach the target ~15% of the time (40% stall, 42% break C); target is arithmetic as in the book, target_pct_based for long moves",
+  "continuation head and shoulders: reversal_patterns v2 'context' compares the pattern's direction with the move into it",
+  "confirmation and divergence (p. 155) are left for chapter 10",
+]
+existing = ["chart: triangles, bull flag"]
+topics = [
+  ["symmetrical, ascending, descending triangles", 132],
+  ["broadening formation", 140],
+  ["flags and pennants", 141],
+  ["wedge", 146],
+  ["rectangle", 147],
+  ["measured move", 151],
+  ["continuation head and shoulders", 153],
+  ["confirmation and divergence", 155],
+]
+
+[[chapter]]
+id = "7"
+title = "Volume and Open Interest"
+pages = [157, 179]
+status = "built"
+module = "ch07_volume_oi"
+build = ["volume_analysis", "open_interest", "futures_summary (endpoint)"]
+built = ["volume_analysis", "open_interest", "futures_summary (POST /api/v1/futures/summary, app/engine/futures.py)"]
+skipped = [
+  "put/call ratio: needs option-chain OI and volume, which the gateway does not store",
+  "COT report: no Indian equivalent in our data (NSE participant-wise OI would be a new source)",
+]
+care = [
+  "OBV 'confirms' the trend ~69% of the time on random prices with unrelated volume: it is built from price signs; its divergences carry the information",
+  "random prices: peak-volume divergence 24%, OBV divergence 12% each way at any time; up/down volume ratio confirms ~50% (coin flip)",
+  "index spot has no volume from the broker: use the futures",
+  "single-contract OI collapses every expiry (rollover); OI rules need the summed series (futures_summary)",
+  "open_interest: possible_rollover when OI falls 30%+ within 10 bars; random OI (3%/day) never triggered it; the four readings split ~evenly on random data",
+  "selling climax does not require falling OI (the book ties OI only to blowoffs); its OI change is reported",
+  "futures_summary: lead moves forward only; ratio back-adjusted at handovers by default; a leader's missing bar gets a scaled stand-in, or is dropped when no fair scale exists",
+  "futures_summary sums only stored contracts: long histories over expired contracts need the gateway to have stored them",
+]
+existing = ["indicators: OBV, VWAP"]
+topics = [
+  ["volume and open interest as secondary indicators", 158],
+  ["interpretation of volume", 162],
+  ["interpretation of open interest", 169],
+  ["blowoffs and selling climaxes", 175],
+  ["commitments of traders", 175],
+  ["put/call ratios", 178],
+]
+needs = ["open interest summed over all expiries", "option chain open interest and volume", "participant-wise positions (NSE), in place of the US COT report"]
+
+[[chapter]]
+id = "8"
+title = "Long Term Charts"
+pages = [181, 194]
+status = "built"
+module = "ch08_long_term"
+build = ["long_term_view"]
+built = ["long_term_view"]
+existing = [
+  "week/month intervals: every calculator runs on them",
+  "weekly/monthly reversals: reversal_days on week or month bars",
+  "continuation futures by highest open interest: futures_summary (ch. 7)",
+  "log scaling: swings, lines and fits use log prices",
+]
+skipped = [
+  "inflation adjustment: Murphy argues against it (p. 186)",
+  "futures_summary 'nearest' method: offered as optional, not requested; most_oi is the book's 'truest' method",
+]
+care = [
+  "random 10-year walks give ~9 'major' levels (2+ tests, 1+ year apart) by chance: prefer 3+ touches",
+  "random walks: all three timeframes aligned 6% of the time; weekly trend up or down 45%",
+  "trend readings near the swing size flip between noisy runs: statistical, not exact",
+  "monthly trend needs years of daily history; short history leaves it forming",
+  "unadjusted splits or bonuses wreck long charts: run data_quality alongside",
+  "the first resample in a process costs ~2 s of pandas warm-up; later runs ~50 ms",
+]
+topics = [
+  ["longer range perspective", 182],
+  ["continuation charts for futures", 182],
+  ["weekly and monthly reversals", 185],
+  ["long term to short term", 185],
+  ["inflation adjustment", 186],
+]
+needs = ["many years of daily history", "continuous futures series (appendix D)"]
+
+[[chapter]]
+id = "9"
+title = "Moving Averages"
+pages = [195, 223]
+status = "built"
+module = "ch09_moving_averages"
+shared = "app/calculators/averages.py (simple, weighted, exponential, adaptive; crossings)"
+build = ["ma_crossover", "ma_envelope", "bollinger_signals", "weekly_rule", "adaptive_ma"]
+built = ["ma_crossover", "ma_envelope", "bollinger_signals", "weekly_rule", "adaptive_ma"]
+skipped = [
+  "centered averages: they repaint, useful only for cycle work (ch. 14)",
+  "cycle and Fibonacci lengths: just parameter choices (5/10/20/40, 13/21)",
+  "optimization: a backtesting question (appendix C), not a calculator",
+]
+care = [
+  "random walks, 750 bars: price vs 50-average gives ~58 signals, 70% whipsaws; 10/50 ~20 signals, 21% whipsaws; 4-9-18 ~45, 38%",
+  "4 week rule on random walks: ~21 trades per 900 bars, 36% winners, slightly negative before costs: its edge is trends only",
+  "Bollinger band-to-band target after a bounce is reached ~40% of the time on random prices",
+  "efficiency ratio median 0.28 on random prices: 'trending' needs 0.6 (about the random 90th percentile)",
+  "weekly_rule 'weeks' uses full calendar weeks (Mon-Sun) before the current week, as the book says",
+]
+existing = ["indicators: SMA, EMA, Bollinger Bands"]
+topics = [
+  ["moving averages, crossovers", 197],
+  ["envelopes", 207],
+  ["Bollinger Bands, targets, band width", 209],
+  ["averages tied to cycles and Fibonacci numbers", 212],
+  ["weekly rule (channel breakout)", 215],
+  ["to optimize or not", 220],
+  ["adaptive moving average", 222],
+]
+
+[[chapter]]
+id = "10"
+title = "Oscillators and Contrary Opinion"
+pages = [225, 263]
+status = "built"
+module = "ch10_oscillators"
+build = ["oscillator"]
+built = ["oscillator (type: momentum, roc, ma_difference, cci, rsi, stochastic, williams_r, macd)"]
+skipped = [
+  "contrary opinion and bullish consensus polls: needs a sentiment source (India: e.g. put-call ratio, FII positioning)",
+  "trendlines on the oscillator: use trendlines-style logic later if wanted",
+]
+care = [
+  "random walks: every signal type is right ~50% of the time 10 bars later (no look-ahead, no edge by itself)",
+  "per 500 random bars: RSI 14 leaves a zone ~13 times, 7 failure swings, 6-7 divergences; stochastics ~120 %K/%D crosses",
+  "unbounded oscillators get zones from their own 90th/10th percentile over 250 bars",
+  "divergence is dated on the bar the second price pivot is confirmed, not the pivot itself",
+  "weekly_filter uses the previous full week for each day, so history has no look-ahead",
+  "early in a breakout, overbought/oversold readings mislead (p. 252): check trend/with_trend first",
+]
+existing = ["indicators: RSI, stochastic, MACD"]
+topics = [
+  ["use with the trend", 226],
+  ["momentum and rate of change", 228],
+  ["two moving averages as an oscillator", 234],
+  ["commodity channel index", 237],
+  ["RSI and the 70/30 lines", 239],
+  ["stochastics", 246],
+  ["Larry Williams %R", 249],
+  ["MACD and histogram", 252],
+  ["weekly and daily signals together", 256],
+  ["contrary opinion and sentiment", 257],
+]
+needs = ["a sentiment source for contrary opinion"]
+
+[[chapter]]
+id = "11"
+title = "Point and Figure Charting"
+pages = [265, 296]
+status = "built"
+module = "ch11_point_figure"
+build = ["point_and_figure"]
+built = ["point_and_figure"]
+skipped = [
+  "1 box intraday chart from ticks: we have bars, not ticks (method high_low on minute bars is the nearest)",
+  "P&F versions of breadth indicators (Dorsey's bullish percent): needs the market universe (ch. 18)",
+  "named reversal patterns of Fig. 11.7 (fulcrum, duplex, delayed ending): the bar-chart pattern calculators cover the shapes",
+]
+care = [
+  "random walks: every formation (double, triple, spread, ascending) is right ~50% 20 bars later",
+  "per 750 random bars with the auto box: ~118 columns, ~17 double top and ~17 double bottom signals, ~3 triples each",
+  "horizontal count target is eventually reached ~60% of the time on random prices",
+  "auto box = half the median daily range (percent scale); a 3 box reversal is ~1.5 typical days",
+  "signals are dated on the bar that broke the level; a column's later boxes do not move it",
+]
+topics = [
+  ["intraday construction", 270],
+  ["horizontal count", 274],
+  ["price patterns", 275],
+  ["3 box reversal", 277],
+  ["trendlines, measuring, tactics", 282],
+  ["P&F indicators and moving averages", 292],
+]
+
+[[chapter]]
+id = "12"
+title = "Japanese Candlesticks"
+pages = [297, 317]
+status = "built"
+module = "ch12_candlesticks"
+build = ["candle_patterns"]
+built = ["candle_patterns (52 patterns, trend-qualified, Morris filter, next-bar confirmation, latest candle anatomy)"]
+skipped = [
+  "long white/black body as one-line 'patterns': they fire on most bars; latest_candle reports size instead",
+  "rarer catalogue entries: unique three river bottom, three stars in the south, concealing baby swallow, ladder bottom/top, advance block, side-by-side white lines, mat hold",
+]
+care = [
+  "random walks (with realistic opens): ~130 patterns per 700 bars; each right ~50% five bars later",
+  "engulfing is by far the most common (~21 each way per 700 bars); stars, soldiers, crows ~0.5-1",
+  "Morris filter keeps ~45% of reversal patterns; on random prices the filtered ones are still ~51%",
+  "'equal' prices use a tolerance of 0.1 average bodies; doji = body at most 10% of the range",
+  "trend into the pattern is close vs 10-bar average at the bar before the first line",
+]
+existing = ["candlestick: doji, hammer, shooting star, engulfing, morning star"]
+topics = [
+  ["basic candlesticks", 299],
+  ["pattern analysis", 301],
+  ["filtered patterns", 306],
+  ["pattern catalogue", 309],
+]
+
+[[chapter]]
+id = "13"
+title = "Elliott Wave Theory"
+pages = [319, 342]
+status = "built"
+module = "ch13_elliott"
+build = ["elliott_waves", "fibonacci_targets"]
+built = ["elliott_waves", "fibonacci_targets"]
+skipped = [
+  "subdivision of waves (5s into 5s, 3s into 3s): not checked; rerun with smaller swing_bars",
+  "triangles and double zig-zags as named corrections: continuation_patterns covers triangles",
+]
+care = [
+  "wave counts are subjective: rules are checked on confirmed swings and several counts are ranked",
+  "random 1000-bar walks: 59% admit some rule-valid count (mostly young wave-3 counts); a full five ~15%",
+  "score = guidelines passed / 8; 0.5+ is the top 10% on random prices",
+  "invalidation: wave 3/4/5 counts die below the wave 1 start / wave 1 top; wave A dies above the top of 5; B may exceed it (irregular flat)",
+  "Fibonacci time targets give ~3 clusters per 89 bars on random prices: weak alone",
+  "fibonacci_targets approx_date counts weekdays only (NSE holidays shift it)",
+]
+existing = ["harmonic (Fibonacci ratios between swings)"]
+topics = [
+  ["basic tenets", 320],
+  ["corrective waves", 324],
+  ["alternation, channeling, wave 4 support", 331],
+  ["Fibonacci ratios, retracements, time targets", 334],
+]
+
+[[chapter]]
+id = "14"
+title = "Time Cycles"
+pages = [343, 375]
+status = "built"
+module = "ch14_cycles"
+build = ["dominant_cycle", "seasonality"]
+built = ["dominant_cycle (periodogram + MESA/Burg, phase, trough spacing, translation, harmonics)", "seasonality (months, January barometer, Indian election cycle)"]
+topics = [
+  ["cycles and charting", 344],
+  ["dominant cycles, combining lengths", 358],
+  ["left and right translation", 362],
+  ["isolating cycles", 363],
+  ["seasonal cycles, January barometer, presidential cycle", 369],
+  ["maximum entropy spectral analysis", 374],
+]
+needs = ["many years of daily history"]
+care = [
+  "US calendar effects do not carry over: seasonality measures this instrument's own history; election years default to India's Lok Sabha",
+  "dominant_cycle significance is against white-noise returns: random walks are 'significant' ~4% at the 5% level",
+  "a planted 40-bar sine with noise is found exactly, phase within 1-2 bars",
+  "12 monthly averages over ~10 years: expect one or two to look strong by chance",
+  "first call ~2 s (numpy/pandas warm-up); later ~30 ms",
+]
+skipped = ["Kondratieff and other multi-decade cycles: not enough Indian data", "lunar cycle"]
+
+[[chapter]]
+id = "15"
+title = "Computers and Trading Systems"
+pages = [377, 391]
+status = "built"
+module = "ch15_wilder"
+build = ["parabolic_sar", "adx_dmi"]
+built = ["adx_dmi (+DI/-DI crosses, ADX regime, turns from above 40 and below 20)", "parabolic_sar (stop, reversals, trades filled at the stop or gap open, optional DMI filter)"]
+care = [
+  "random walks: DI crosses ~64 per 800 bars, 51% right 10 bars later; ADX calls 'trending' ~41% of the time",
+  "parabolic on random walks: ~47 trades per 800 bars, -4% +/- 2% total; the DMI filter halves the trades, -2% +/- 1%",
+  "the DMI filter uses the DI lines of the bar before the reversal: the stop is hit intrabar",
+  "ADX pinned flat at a high level counts as trending (a straight rise gives ADX = 100)",
+]
+skipped = ["charting software and Omega Research tools (pp. 378-380, 389-390)", "pros and cons list: advice, kept in this note"]
+existing = ["supertrend (related, not from the book)"]
+topics = [
+  ["grouping tools", 380],
+  ["Wilder's parabolic and directional movement", 381],
+  ["pros and cons of systems", 387],
+]
+
+[[chapter]]
+id = "16"
+title = "Money Management and Trading Tactics"
+pages = [393, 411]
+status = "built"
+module = "ch16_tactics"
+build = ["position_size", "stop_levels", "pivot_points"]
+built = ["trade_plan (stop beyond valid support/resistance, swing/gap/volatility alternatives, target, reward:risk vs 3:1, 40-60% zone, trend agreement, size cap given equity)", "intraday_pivots (seven pivots, p. 408 buy/sell stops, quiet first 30 min, late window, confirmation; floor pivots)"]
+topics = [
+  ["money management", 394],
+  ["reward to risk", 397],
+  ["multiple positions: trending and trading units", 398],
+  ["trading tactics, stops, order types", 400],
+  ["intraday pivot points", 407],
+  ["asset allocation", 409],
+]
+needs = ["account equity, lot size, open positions"]
+care = [
+  "Sizing and orders may belong in ai-trade-decision-service: trade_plan only gives a cap when equity is passed; it knows no open positions or group limits (rules 1 and 4, p. 396)",
+  "book defaults are futures-era: 5% risk per market, 10-15% commitment; an equity bot will want ~1% risk",
+  "trade_plan on random walks: the target is hit before the stop at the fair rate 1/(1+R); median R 0.43 (nearest level is close); R >= 3 in ~5% of plans",
+  "intraday_pivots on random paths: signals on ~37% of days, +0.03% per trade, about the slippage a stop fill at the exact level assumes away",
+  "intraday stops: if the entry bar also reaches the stop it counts as stopped (worse case); a gap through the stop fills at the open",
+]
+skipped = ["order types (p. 403): the broker side", "what to do after winning/losing streaks, asset allocation, managed accounts: advice", "pyramiding rules: need open positions"]
+
+[[chapter]]
+id = "17"
+title = "The Link Between Stocks and Futures: Intermarket Analysis"
+pages = [413, 431]
+status = "built"
+module = "ch17_intermarket"
+endpoint = "POST /api/v1/intermarket"
+build = ["relative_strength", "intermarket_correlation"]
+built = ["relative strength: ratio line, change over lookbacks, ratio MA and fresh turns (rotate into/out of), ratio new highs, ranking", "correlation: whole span and rolling, decoupling, lead/lag with a noise band"]
+care = [
+  "not a registered calculator: needs several frames; served by POST /api/v1/intermarket (2-30 symbols, all must have candles)",
+  "the book's US links (bonds lead stocks, dollar vs commodities) are measured, not assumed",
+  "lead/lag picks the best of 2*max_lag lags: the noise band is widened for that (Bonferroni); spurious leads on independent walks ~4%",
+  "independent random walks: never 'decoupled' at 0.5",
+]
+skipped = ["program trading and futures fair value (p. 415)", "neural network software (p. 429)", "deflation scenario: narrative"]
+topics = [
+  ["bonds, stocks, commodities, dollar", 416],
+  ["sectors and industry groups", 420],
+  ["relative strength analysis", 423],
+  ["top-down approach", 427],
+  ["intermarket correlation", 428],
+]
+needs = ["several instruments per calculation (as dow/confirm does)", "sector indices, USDINR, gold, crude and bond yield candles"]
+
+[[chapter]]
+id = "18"
+title = "Stock Market Indicators"
+pages = [433, 452]
+status = "built"
+module = "ch18_breadth"
+endpoint = "POST /api/v1/breadth"
+build = ["advance_decline", "mcclellan", "new_highs_lows", "arms_index", "equivolume"]
+built = ["breadth (AD line and ratio, daily/weekly AD divergence, McClellan oscillator and summation, new highs/lows and high-low line, up/down volume, Arms and open Arms)", "equivolume (registered: box width/height, wide-box breakouts, heavy volume without progress)"]
+care = [
+  "survivorship bias: the universe is today's list; the response warns",
+  "McClellan's +/-100 zones were set on ~3,000 NYSE issues: net advances are scaled to 3,000 stocks by default; on random 50-stock universes the oscillator is in a zone ~27% of the time",
+  "random universes: bearish AD divergence ~5%, bullish ~2.5% of the time",
+  "TICK and intraday TRIN need tick-level breadth: not available",
+  "comparing market averages (p. 449) is relative strength: use /intermarket with the indices",
+]
+topics = [
+  ["advance-decline line and divergence", 436],
+  ["McClellan oscillator and summation index", 438],
+  ["new highs versus new lows", 440],
+  ["upside and downside volume, Arms index", 443],
+  ["equivolume and candlepower", 447],
+  ["comparing market averages", 449],
+]
+needs = ["candles for a whole universe such as the NIFTY 500, with its membership history"]
+
+[[chapter]]
+id = "19"
+title = "Pulling It All Together - A Checklist"
+pages = [453, 461]
+status = "built"
+module = "ch19_checklist"
+build = ["technical_checklist (combines the other calculators)"]
+built = ["technical_checklist (the 23 questions of pp. 454-455 from 21 calculators, with a vote tally)"]
+care = [
+  "questions 1-2 need /breadth and /intermarket; question 16 (contrary opinion) needs sentiment data",
+  "votes are not independent (several read the same trend): a tally, not a probability",
+  "random walks: the tally leans one way ~93% of the time and is right 20 bars later ~52%",
+  "~160 ms per call with 2,500 bars (long_term_view needs the most history)",
+]
+topics = [
+  ["technical checklist", 454],
+  ["coordinating technical and fundamental analysis", 455],
+]
+
+[[chapter]]
+id = "A"
+title = "Appendix: Advanced Technical Indicators"
+pages = [463, 473]
+status = "built"
+module = "chA_advanced"
+build = ["demand_index", "herrick_payoff_index", "starc_bands", "keltner_channels"]
+built = ["demand_index (p. 473 formula, pressures summed over 10 bars, -1..1)", "herrick_payoff (usual formula; the book gives none)", "starc_bands", "keltner_channels (state machine and trades)"]
+care = [
+  "divergences are dated when the second price pivot is confirmed: dated at the pivot they were 87% 'right' on random walks (look-ahead); dated properly ~50%",
+  "demand index and HPI zero crosses: ~50% right 10 bars later on random walks, ~10 crosses per 100 bars daily; the book prefers weekly data",
+  "the book's demand index formula is one of several; it is not the MetaStock version",
+  "Keltner on random walks: ~11 trades per 800 bars, -8% +/- 4% total (whipsaw)",
+]
+topics = [["demand index", 463], ["Herrick payoff index", 466], ["Starc bands and Keltner channels", 469], ["demand index formula", 473]]
+needs = ["open interest for the Herrick payoff index"]
+
+[[chapter]]
+id = "B"
+title = "Appendix: Market Profile"
+pages = [475, 491]
+status = "built"
+module = "chB_market_profile"
+build = ["market_profile"]
+built = ["market_profile (TPO letters per 30 min, POC, 70% value area, initial balance, range extension, day type, single-print extremes, TPO buying/selling, value migration, initiating/responsive, composite)"]
+care = [
+  "needs intraday bars no longer than the period (default 30 min); tick auto = a round number near 1/30 of the median day range",
+  "TPO above the POC counts as selling, below as buying (fig. B.7); the larger side is the imbalance",
+  "day type thresholds (normal <= 1.15 x IB, trend > 2 x IB closing in the outer 20%) are this code's reading of 'about' and 'considerably more' (p. 484)",
+  "random paths: neutral 47%, normal variation 36%, trend 16%, normal 1% of days; 'higher/lower' value migration right next day 53% (n=177, noise)",
+  "~0.55 s for 60 sessions of 5-minute bars",
+]
+topics = [["profile graphic", 478], ["market structure and principles", 479], ["range development", 484], ["longer term activity", 486]]
+
+[[chapter]]
+id = "C"
+title = "Appendix: The Essentials of Building a Trading System"
+pages = [493, 503]
+status = "built"
+module = "chC_system_test"
+build = ["backtest method, not an indicator"]
+built = ["four_percent_model (fig. C.1, Zweig/Davis)", "system_test (performance summary of fig. C.3 and p. 500, periods, neighbouring parameter sets, costs, checks)"]
+topics = [["five-step plan", 494], ["objective rules", 497], ["testing", 497], ["evaluating results", 500]]
+care = [
+  "systems testable: four_percent_model, weekly_rule, parabolic_sar, keltner_channels (calculators that list trades)",
+  "returns per unit, summed; drawdown on closed-trade equity (smaller than fig. C.3's intraday drawdown)",
+  "random walks (bars from a 12-step path, 1,500 bars): 4% model +7 +/- 9%, weekly rule +2 +/- 9%, Keltner -9 +/- 9% (no edge, as expected); parabolic +71 +/- 7% is the stop-fill overshoot of the discrete path (~0.25% a fill): use cost_pct for stop systems",
+  "test bars whose high/low hug the close (tests' frame()) make stop systems look very profitable: never judge a system on them",
+  "profit factor >= 2 on random walks: 0-8% of runs; all periods profitable: 5-10% (parabolic 50%, see above)",
+]
+
+[[chapter]]
+id = "D"
+title = "Appendix: Continuous Futures Contracts"
+pages = [505, 509]
+status = "built"
+module = "app/engine/futures.py"
+endpoint = "POST /api/v1/futures/summary (roll, roll_bars_before_expiry, contract, expiries, forward_days)"
+build = ["continuous futures series (data preparation)"]
+built = ["nearest contract with an early roll, Next-1/Next-2 (contract offset)", "constant forward contract (linear through the nearest two at their expiries)", "back-adjusted open-interest leader (ch. 7, existing)"]
+care = [
+  "expiries are not stored: nearest uses each contract's last stored bar as its expiry; constant_forward needs expiries in the request",
+  "Gann contract (same month each year) not built: NSE contracts are monthly; ask for that month's symbols instead",
+  "Needed before any futures result over more than one expiry can be trusted: expired contracts must be stored",
+]
+topics = [["nearest and next contract", 506], ["Gann contract", 507], ["continuous contracts", 507], ["constant forward", 508]]
+needs = ["candles of expired contracts and expiry dates"]

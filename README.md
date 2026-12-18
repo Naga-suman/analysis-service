@@ -56,11 +56,11 @@ PostgreSQL that this service reads.
 ```powershell
 py -3.12 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements-dev.txt
-copy .env.example .env     # fill in DB_*, API_AUTH_TOKEN, GATEWAY_URL, GATEWAY_API_KEY
-.venv\Scripts\uvicorn app.main:app --port 8001
+# settings come from the shared ..\.env: DB_*, SERVICE_API_KEY, KITE_API_URL
+.venv\Scripts\uvicorn app.main:app --port 8002
 ```
 
-Docs at http://127.0.0.1:8001/docs. The gateway must be running for gap
+Docs at http://127.0.0.1:8002/docs. The gateway must be running for gap
 filling (live analysis only needs the database).
 
 The candle store fills up once the gateway has a Kite login and a watchlist:
@@ -73,6 +73,10 @@ in the gateway, `POST /api/v1/instruments/sync?exchange=NSE`, then
 |---|---|
 | `GET /api/v1/calculators` | Every calculator with its params' JSON schema |
 | `POST /api/v1/analyze` | Run chosen calculators on one instrument and interval |
+| `POST /api/v1/dow/confirm` | Dow Theory trend of 2 to 5 averages and whether they confirm each other |
+| `POST /api/v1/futures/summary` | Run calculators on one underlying's futures contracts combined; price by open interest, nearest/next contract or constant forward |
+| `POST /api/v1/intermarket` | Relative strength against a benchmark and correlations with lead/lag (Murphy ch. 17) |
+| `POST /api/v1/breadth` | Advance-decline, McClellan, new highs/lows, Arms index over a universe (Murphy ch. 18) |
 | `GET /api/v1/analysis/scan-by-symbol` | Gateway-compatible scan (indicators + 3 pattern families) |
 | `GET /api/v1/analysis/scan/{token}` | Gateway-compatible scan by token |
 | `GET /api/v1/live/status` | Listener and subscription status |
@@ -94,7 +98,35 @@ POST /api/v1/analyze
 The response has `results` keyed by calculator id (each with `version`,
 the validated `params`, `output` or `error`, `elapsed_ms`), `candle_count`,
 `last_bar`, `last_bar_complete` and `warnings`. One failing calculator does
-not fail the others.
+not fail the others. With `"include_candles": true` it also returns the candles,
+each with `oi` (open interest; `null` for cash stocks and indices). The
+gateway-compatible scan returns candles without `oi`, as the gateway did.
+
+Run `data_quality` alongside other calculators to catch impossible bars,
+unadjusted splits or bonuses and missing sessions before trusting their output.
+
+### Futures: contracts combined
+
+A single NSE futures contract's open interest drains into its expiry as
+positions roll to the next month, which open-interest rules would misread as
+liquidation. `futures/summary` takes the contracts of one underlying, sums
+their volume and open interest per bar, takes the price from the contract with
+the most open interest (back-adjusted at each handover unless `"adjust": false`)
+and runs the calculators on that series, e.g. `open_interest` and
+`volume_analysis`. The response lists each handover (`leaders`, with the
+premium of the new contract) and the contracts used. Only stored candles are
+used: contracts the gateway has not stored, such as long-expired ones, cannot
+be summed.
+
+```json
+POST /api/v1/futures/summary
+{
+  "symbols": ["NFO:NIFTY24DECFUT", "NFO:NIFTY25JANFUT", "NFO:NIFTY25FEBFUT"],
+  "interval": "day",
+  "bars": 120,
+  "calculators": [{"id": "open_interest"}, {"id": "volume_analysis"}]
+}
+```
 
 ### Live
 
@@ -147,10 +179,10 @@ Each worker loads the registry, plugins included.
 
 ## Configuration
 
-See `.env.example`. Key settings: `DB_*` / `DATABASE_URL` (the gateway's
+All services read one shared file, `../.env` (names: `.env.example`). Key settings: `DB_*` / `DATABASE_URL` (the gateway's
 database, **session pooler or direct connection, port 5432**: LISTEN does not
-work through a transaction pooler), `GATEWAY_URL`, `GATEWAY_API_KEY` (the
-gateway's `API_AUTH_TOKEN`), `BACKFILL_WAIT_SECONDS`, `ANALYSIS_WORKERS`,
+work through a transaction pooler), `KITE_API_URL` (the gateway),
+`SERVICE_API_KEY` (the key all services share), `BACKFILL_WAIT_SECONDS`, `ANALYSIS_WORKERS`,
 `ANALYSIS_PLUGINS`, `MAX_BARS`, `LIVE_ENABLED`.
 
 ### Database access
