@@ -22,3 +22,6 @@ htmlcov/
 Thumbs.db
 .vscode/
 .idea/
+
+# Copyrighted book, kept locally only
+John_J._Murphy_-_Technical_Analysis_Of_The_Financial_Markets.pdf
