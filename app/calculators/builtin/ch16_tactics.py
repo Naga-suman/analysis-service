@@ -244,7 +244,8 @@ class IntradayPivots(Calculator[PivotParams]):
     Params = PivotParams
 
     def warmup(self, p: PivotParams) -> int:
-        return (p.days + 1) * 400
+        # 375 one-minute bars a day, capped below MAX_BARS (40 days of minutes).
+        return min((p.days + 1) * 375, 15_000)
 
     def min_bars(self, p: PivotParams) -> int:
         return 2

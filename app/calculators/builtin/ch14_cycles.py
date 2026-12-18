@@ -241,7 +241,8 @@ class Seasonality(Calculator[SeasonalParams]):
     Params = SeasonalParams
 
     def warmup(self, p: SeasonalParams) -> int:
-        return p.history
+        # 30 years of days; asking for more than MAX_BARS would refuse every request.
+        return min(p.history, 7_500)
 
     def min_bars(self, p: SeasonalParams) -> int:
         return 250
