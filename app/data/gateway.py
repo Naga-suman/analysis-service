@@ -21,9 +21,9 @@ ON_DEMAND_PRIORITY = 20
 
 class GatewayClient:
     def __init__(self, settings: Settings, client: httpx.AsyncClient | None = None) -> None:
-        headers = {"X-API-Key": settings.gateway_api_key} if settings.gateway_api_key else {}
+        headers = {"X-API-Key": settings.service_api_key} if settings.service_api_key else {}
         self._client = client or httpx.AsyncClient(
-            base_url=settings.gateway_url.rstrip("/"),
+            base_url=settings.kite_api_url.rstrip("/") + "/api/v1",
             headers=headers,
             timeout=settings.gateway_timeout_seconds + 65,  # covers ?wait=60
         )

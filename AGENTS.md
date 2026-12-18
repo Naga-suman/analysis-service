@@ -22,4 +22,4 @@
   must keep the gateway's response shape (`ScanResponse`).
 
 ## Run
-- `.venv\Scripts\uvicorn app.main:app --port 8001` (gateway on 8000).
+- `.venv\Scripts\uvicorn app.main:app --port 8002` (gateway on 8001).

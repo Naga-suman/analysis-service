@@ -1,24 +1,28 @@
-"""Settings, from environment variables and an optional ``.env`` file."""
+"""Settings, from environment variables and an the shared ``../.env`` file."""
 
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# One .env for every service, in the folder that contains them all.
+SHARED_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", case_sensitive=False, extra="ignore"
+        env_file=SHARED_ENV_FILE, env_file_encoding="utf-8", case_sensitive=False, extra="ignore"
     )
 
     app_name: str = "analysis_service"
     app_env: Literal["development", "staging", "production"] = "development"
     log_level: str = "INFO"
     api_v1_prefix: str = "/api/v1"
-    api_auth_token: str | None = Field(
+    service_api_key: str | None = Field(
         default=None,
         description="Required in X-API-Key (or ?api_key= on WebSockets). Unset = refuse all.",
     )
@@ -41,8 +45,8 @@ class Settings(BaseSettings):
     )
 
     # --- Gateway (kite-connect-analysis): asked to backfill missing history ---
-    gateway_url: str = Field(default="http://127.0.0.1:8000/api/v1")
-    gateway_api_key: str | None = Field(default=None, description="The gateway's API_AUTH_TOKEN.")
+    # Authenticated with service_api_key, which all services share.
+    kite_api_url: str = Field(default="http://localhost:8001", description="Without /api/v1.")
     gateway_timeout_seconds: float = Field(default=30.0, gt=0)
     backfill_wait_seconds: float = Field(
         default=120.0,
