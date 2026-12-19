@@ -48,6 +48,21 @@ class CandleReader:
             rows = (await conn.execute(stmt)).all()
         return _frame(rows, "ts")
 
+    async def latest_minute(self, token: int, since: datetime) -> datetime | None:
+        """Start of the newest stored 1-minute candle at or after ``since``."""
+        t = candles_1m.c
+        stmt = (
+            select(t.ts)
+            .where(t.instrument_token == token, t.ts >= since)
+            .order_by(t.ts.desc())
+            .limit(1)
+        )
+        async with self.engine.connect() as conn:
+            ts = await conn.scalar(stmt)
+        if ts is None:
+            return None
+        return ts.replace(tzinfo=IST) if ts.tzinfo is None else ts.astimezone(IST)
+
     async def minutes_at(self, tokens: list[int], minute: datetime) -> dict[int, pd.DataFrame]:
         """The 1-minute candle at ``minute`` for each token (for live updates)."""
         t = candles_1m.c

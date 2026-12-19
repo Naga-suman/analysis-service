@@ -95,7 +95,7 @@ class AnalysisService:
             raise BadRequestError(f"bars + warm-up exceeds MAX_BARS ({self.max_bars}).")
         hist: History = await self.history.load(
             token, req.interval, bars=req.bars if req.from_date is None else None,
-            from_date=req.from_date, to_date=req.to_date, warmup=warmup,
+            from_date=req.from_date, to_date=req.to_date, warmup=warmup, fresh=True,
         )  # fmt: skip
         frame = hist.frame.tail(self.max_bars)
         results = await self.run_calls(req.calculators, frame) if not frame.empty else {}
@@ -296,7 +296,9 @@ class AnalysisService:
     ) -> ScanResponse:
         """The gateway's ``/analysis/scan-by-symbol``: same inputs, same output."""
         token, tradingsymbol, exchange = await self.reader.resolve(token=token, symbol=symbol)
-        hist = await self.history.load(token, interval, from_date=from_date, to_date=to_date)
+        hist = await self.history.load(
+            token, interval, from_date=from_date, to_date=to_date, fresh=True
+        )
         frame = hist.frame
         if frame.empty:
             raise BadRequestError("No candles for this range.", status_code=422)

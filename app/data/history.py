@@ -5,7 +5,10 @@
 2. Check ``candle_coverage`` for the stored interval behind it (``minute`` or
    ``day``). If any finished session in the range is missing, ask the gateway
    to backfill it and wait (``BACKFILL_WAIT_SECONDS``).
-3. Read the stored candles (today's live 1-minute candles included), add
+3. With ``fresh=True``, during the session: the gateway streams live candles only
+   for its watchlist. For any other instrument (or a stopped feed) ask it to
+   download today's 1-minute candles, so an analysis never silently ends yesterday.
+4. Read the stored candles (today's live 1-minute candles included), add
    today's forming daily bar for day/week/month, and resample.
 
 If the gateway is unreachable or slow the analysis still runs on what is
@@ -14,6 +17,8 @@ stored, and says so in ``warnings``.
 
 from __future__ import annotations
 
+import asyncio
+from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
@@ -37,6 +42,12 @@ from app.timeframes import (
 
 logger = get_logger(__name__)
 
+SESSION_OPEN, SESSION_CLOSE = time(9, 15), time(15, 30)
+#: Today's stored candles may trail the clock by this much before they are fetched again.
+MAX_LAG = timedelta(minutes=3)
+#: Shortest time between two downloads of today's candles for one instrument.
+REFRESH_EVERY = timedelta(minutes=1)
+
 
 @dataclass
 class History:
@@ -52,6 +63,8 @@ class HistoryLoader:
         self.reader = reader
         self.gateway = gateway
         self.settings = settings
+        self._today_locks: dict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
+        self._today_asked: dict[int, datetime] = {}
 
     async def load(
         self,
@@ -63,6 +76,7 @@ class HistoryLoader:
         to_date: date | None = None,
         warmup: int = 0,
         now: datetime | None = None,
+        fresh: bool = False,
     ) -> History:
         """Candles of ``interval``: the latest ``bars`` (or ``from_date``..``to_date``)
         preceded by ``warmup`` extra bars where history allows."""
@@ -75,6 +89,8 @@ class HistoryLoader:
 
         warnings: list[str] = []
         await self.ensure_coverage(token, source_interval(interval), start, end, now, warnings)
+        if fresh and end == now.date():
+            await self.ensure_today(token, now, warnings)
 
         frame = await self._read(token, interval, start, end, now)
         frame = resample(frame, interval)
@@ -118,6 +134,44 @@ class HistoryLoader:
             warnings.append(
                 f"Backfill job {job.get('id')} is still {status}; using the candles stored so far."
             )
+
+    async def ensure_today(self, token: int, now: datetime, warnings: list[str]) -> None:
+        """Have the gateway download today's 1-minute candles if the stored ones lag behind.
+
+        Parallel requests for one instrument share a single download.
+        """
+        opened = datetime.combine(now.date(), SESSION_OPEN, tzinfo=IST)
+        expected = min(now, datetime.combine(now.date(), SESSION_CLOSE, tzinfo=IST))
+        if now.weekday() >= 5 or expected - opened < MAX_LAG:
+            return
+        if last_complete_session(now) >= now.date():
+            return  # today has settled: ensure_coverage handles it
+        async with self._today_locks[token]:
+            latest = await self.reader.latest_minute(token, opened)
+            if latest and expected - latest <= MAX_LAG + timedelta(minutes=1):
+                return
+            asked = self._today_asked.get(token)
+            if asked and now - asked < REFRESH_EVERY:
+                return  # just downloaded: a quiet stock or a market holiday
+            if self.gateway is None:
+                warnings.append("Today's candles are behind and no gateway is configured.")
+                return
+            try:
+                job = await self.gateway.backfill(
+                    token, "minute", now.date(), now.date(),
+                    wait=self.settings.backfill_wait_seconds,
+                )  # fmt: skip
+            except GatewayError as exc:
+                logger.warning("Refreshing today's candles failed: %s", exc.message)
+                warnings.append(f"Today's candles may be behind: {exc.message}")
+                return
+            if job.get("status") == "DONE":
+                self._today_asked[token] = now
+            else:
+                warnings.append(
+                    f"Today's candles may be behind: backfill job {job.get('id')} "
+                    f"is {job.get('status')}."
+                )
 
     async def _read(
         self, token: int, interval: str, start: date, end: date, now: datetime

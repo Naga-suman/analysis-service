@@ -198,14 +198,20 @@ GRANT SELECT ON candles_1m, candles_1d, candle_coverage, instruments TO analysis
 
 On Supabase's pooler the user name becomes `analysis_ro.<project-ref>`.
 
-## Moving clients off the gateway
+## Clients
 
-`ai-trade-decision-service` calls `/analysis/scan-by-symbol` on the gateway.
-Point its gateway URL for analysis at this service (same path and response)
-and give it this service's API key. Instruments it scans should be on the
-gateway's watchlist so their candles are already stored; others are fetched
-on first use (slower: one Kite request per 60 days of minutes). The gateway's
-own `/analysis` routes keep working until every client has moved.
+`ai-trade-decision-service` gets all its analysis here. During market hours
+`/analyze` and the scans first fetch today's candles for a stock that has none
+or is behind, e.g. one that is not on the gateway's watchlist (at most one
+download per stock per minute). If that fails the answer has a `warnings`
+entry, and the AI service refuses old candles.
+
+Watchlist stocks answer fastest. Others are fetched on first use (one Kite
+request per 60 days of minutes). Open interest needs the gateway's NFO
+instruments to be synced.
+
+The UI still uses the gateway's own `/analysis/scan-by-symbol`; the same path
+here gives the same response.
 
 ## Tests
 

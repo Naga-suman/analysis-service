@@ -1,17 +1,19 @@
+import asyncio
 from datetime import date, datetime, timedelta
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import insert
 
 from app.config import get_settings
 from app.data.candles import CandleReader
 from app.data.gateway import GatewayClient
 from app.data.history import HistoryLoader
-from app.db import get_engine
+from app.db import candles_1m, get_engine
 from app.main import create_app
 from app.timeframes import IST
-from tests.conftest import API_TOKEN, TOKEN, run, seed
+from tests.conftest import API_TOKEN, TOKEN, minute_rows, run, seed
 
 
 @pytest.fixture()
@@ -126,3 +128,62 @@ def test_a_range_with_no_data_answers_empty_with_warnings(db):
         "History is incomplete and no gateway is configured to fetch it.",
         "No candles stored for this range.",
     ]
+
+
+def _today_loader(status="DONE"):
+    """A loader whose gateway answers every backfill with ``status``, and its requests."""
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.content)
+        return httpx.Response(200, json={"id": 9, "status": status})
+
+    settings = get_settings()
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://gw")
+    return HistoryLoader(
+        CandleReader(get_engine()), GatewayClient(settings, client), settings
+    ), calls
+
+
+MONDAY = datetime(2026, 12, 14, 10, 0, tzinfo=IST)
+
+
+def test_todays_candles_are_downloaded_once_for_parallel_requests(db):
+    seed(db, today=MONDAY.date(), days=3)  # nothing stored for today, as off the watchlist
+    loader, calls = _today_loader()
+
+    async def both():
+        return await asyncio.gather(
+            loader.load(TOKEN, "5minute", bars=5, now=MONDAY, fresh=True),
+            loader.load(TOKEN, "day", bars=5, now=MONDAY, fresh=True),
+        )
+
+    run(both())
+    today = [c for c in calls if b'"from_date":"2026-12-14","to_date":"2026-12-14"' in c]
+    assert len(today) == 1 and b'"interval":"minute"' in today[0]
+
+
+@pytest.mark.parametrize(
+    ("now", "stored_minutes", "downloads"),
+    [
+        (MONDAY, 44, 0),  # live feed is up to date (09:15..09:58)
+        (MONDAY, 10, 1),  # the feed stopped at 09:25
+        (MONDAY.replace(hour=9, minute=16), 0, 0),  # the session has only just opened
+        (MONDAY - timedelta(days=1), 0, 0),  # Sunday
+    ],
+)
+def test_todays_candles_are_fetched_only_when_behind(db, now, stored_minutes, downloads):
+    if stored_minutes:
+        with db.begin() as conn:
+            conn.execute(insert(candles_1m), minute_rows(TOKEN, now.date(), count=stored_minutes))
+    loader, calls = _today_loader()
+    warnings = []
+    run(loader.ensure_today(TOKEN, now, warnings))
+    assert len(calls) == downloads and warnings == []
+
+
+def test_unfinished_download_of_today_is_reported(db):
+    loader, _ = _today_loader(status="PENDING")  # e.g. no Kite login yet
+    warnings = []
+    run(loader.ensure_today(TOKEN, MONDAY, warnings))
+    assert warnings == ["Today's candles may be behind: backfill job 9 is PENDING."]
